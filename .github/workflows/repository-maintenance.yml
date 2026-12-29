@@ -1,0 +1,69 @@
+name: Repository Maintenance
+
+on:
+  schedule:
+    # Daily at 09:17 Asia/Kolkata (03:47 UTC).
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maintenance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  maintenance:
+    name: Repository quality checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check tracked Python files for syntax errors
+        shell: bash
+        run: |
+          mapfile -d '' python_files < <(git ls-files -z -- '*.py')
+          if [ "${#python_files[@]}" -gt 0 ]; then
+            python -m py_compile "${python_files[@]}"
+            echo "Python syntax check passed for ${#python_files[@]} file(s)."
+          else
+            echo "No tracked Python files; skipping."
+          fi
+
+      - name: Check tracked shell scripts
+        shell: bash
+        run: |
+          mapfile -d '' shell_files < <(git ls-files -z -- '*.sh')
+          if [ "${#shell_files[@]}" -gt 0 ]; then
+            bash -n "${shell_files[@]}"
+            echo "Shell syntax check passed for ${#shell_files[@]} file(s)."
+          else
+            echo "No tracked shell scripts; skipping."
+          fi
+
+      - name: Set up Node.js when package manifests exist
+        if: ${{ hashFiles('package.json', 'package-lock.json') != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node.js dependencies and run available tests
+        if: ${{ hashFiles('package.json', 'package-lock.json') != '' }}
+        shell: bash
+        run: |
+          npm ci
+          npm run test --if-present
