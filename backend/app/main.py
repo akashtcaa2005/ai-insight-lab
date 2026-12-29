@@ -98,10 +98,11 @@ async def upload_csv(file: UploadFile = File(...)):
 
     if df.empty:
         raise HTTPException(status_code=400, detail="The uploaded dataset is empty.")
+    # Normalize headers before checking duplicates so names such as
+    # "customer_id" and " customer_id " cannot collide after trimming.
+    df.columns = [str(c).strip() for c in df.columns]
     if df.columns.duplicated().any():
         raise HTTPException(status_code=400, detail="The dataset has duplicate column names.")
-
-    df.columns = [str(c).strip() for c in df.columns]
     STATE.df = df
     STATE.dataset_name = file.filename
     STATE.trained = None
