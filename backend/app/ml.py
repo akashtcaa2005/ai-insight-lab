@@ -143,6 +143,21 @@ def train_model(
     if problem_type == "regression" and y.nunique() <= 1:
         raise ValueError("Regression target is constant; choose a different target column.")
 
+    if not 0 < test_size < 1:
+        raise ValueError("test_size must be greater than 0 and less than 1.")
+
+    if problem_type == "classification":
+        n_classes = int(y.nunique())
+        n_test = int(np.ceil(len(y) * test_size))
+        n_train = len(y) - n_test
+        if n_test < n_classes or n_train < n_classes:
+            raise ValueError(
+                "The selected test_size leaves too few rows for a stratified split. "
+                f"With {n_classes} classes and {len(y)} rows, both the training and "
+                "test sets need at least one row per class. Choose a larger dataset "
+                "or adjust test_size."
+            )
+
     stratify = y if problem_type == "classification" and y.nunique() > 1 else None
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=42, stratify=stratify
